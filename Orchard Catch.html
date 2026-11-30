@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Orchard Catch</title>
+<style>
+:root{--bg:#f3efe3;--panel:#fffaf0;--ink:#1f3b34;--muted:#5d726b;--accent:#e8892b;--sky:#cfe6dc;--basket:#8a5a2b;--danger:#c4402f;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#10211d;--panel:#18302a;--ink:#f1ecdc;--muted:#9fb8af;--accent:#f2a04a;--sky:#1d3a33;--basket:#d49a5c;--danger:#ef6a56}}
+:root[data-theme="dark"]{--bg:#10211d;--panel:#18302a;--ink:#f1ecdc;--muted:#9fb8af;--accent:#f2a04a;--sky:#1d3a33;--basket:#d49a5c;--danger:#ef6a56}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font-family:Georgia,"Times New Roman",serif;display:flex;flex-direction:column;align-items:center}
+header{width:100%;max-width:420px;display:flex;justify-content:space-between;align-items:baseline;padding:14px 16px 8px;box-sizing:border-box}
+h1{font-size:1.4rem;margin:0}
+.stats{font-size:1.1rem;font-variant-numeric:tabular-nums}
+main{position:relative;flex:1;min-height:0;width:100%;max-width:420px;padding:0 12px 12px;box-sizing:border-box;display:flex}
+canvas{width:100%;height:100%;min-height:0;background:var(--sky);border-radius:14px;touch-action:none;display:block}
+.overlay{position:absolute;inset:0 12px 12px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:12px;padding:24px;border-radius:14px;background:color-mix(in srgb,var(--panel) 90%,transparent)}
+.overlay p{margin:0;max-width:30ch;line-height:1.5;color:var(--muted)}
+.overlay h2{margin:0;font-size:1.8rem}
+button{font:inherit;font-size:1.1rem;padding:10px 26px;border:0;border-radius:999px;background:var(--accent);color:#1b1305;cursor:pointer}
+button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<header>
+  <h1>Orchard Catch</h1>
+  <div class="stats">Score <span id="score">0</span> &nbsp; <span id="lives" aria-label="Lives">❤️❤️❤️</span></div>
+</header>
+<main>
+  <canvas id="c" width="360" height="560"></canvas>
+  <div class="overlay" id="overlay">
+    <h2 id="title">Catch the fruit</h2>
+    <p id="msg">Slide the basket with your finger, mouse or the arrow keys. Catch oranges, dodge rocks. Three hits and it’s over.</p>
+    <button id="start">Play</button>
+  </div>
+</main>
+<script>
+(function(){
+  var cv=document.getElementById('c'),ctx=cv.getContext('2d'),W=cv.width,H=cv.height;
+  var scoreEl=document.getElementById('score'),livesEl=document.getElementById('lives');
+  var overlay=document.getElementById('overlay'),titleEl=document.getElementById('title'),msgEl=document.getElementById('msg');
+  var best=0;
+  var s,running=false,keys={},last=0;
+  function css(n){return getComputedStyle(document.documentElement).getPropertyValue(n).trim();}
+  function reset(){s={x:W/2,w:76,items:[],score:0,lives:3,t:0,spawn:0};render();hud();}
+  function hud(){scoreEl.textContent=s.score;livesEl.textContent='❤️'.repeat(Math.max(s.lives,0))||'—';}
+  function start(){reset();running=true;overlay.classList.add('hidden');last=performance.now();requestAnimationFrame(loop);}
+  function end(){
+    running=false;
+    if(s.score>best)best=s.score;
+    titleEl.textContent='Game over';
+    msgEl.textContent='You caught '+s.score+' oranges. Best this session: '+best+'.';
+    document.getElementById('start').textContent='Play again';
+    overlay.classList.remove('hidden');
+  }
+  function loop(now){
+    if(!running)return;
+    var dt=Math.min((now-last)/1000,0.05);last=now;update(dt);render();
+    requestAnimationFrame(loop);
+  }
+  function update(dt){
+    s.t+=dt;
+    if(keys.ArrowLeft||keys.a)s.x-=380*dt;
+    if(keys.ArrowRight||keys.d)s.x+=380*dt;
+    s.x=Math.max(s.w/2,Math.min(W-s.w/2,s.x));
+    s.spawn-=dt;
+    if(s.spawn<=0){
+      var rock=Math.random()<Math.min(0.2+s.t/200,0.45);
+      s.items.push({x:20+Math.random()*(W-40),y:-20,v:120+s.t*3+Math.random()*60,rock:rock});
+      s.spawn=Math.max(0.35,0.9-s.t/90);
+    }
+    var by=H-46;
+    for(var i=s.items.length-1;i>=0;i--){
+      var it=s.items[i];it.y+=it.v*dt;
+      if(it.y>by-14&&it.y<by+20&&Math.abs(it.x-s.x)<s.w/2){
+        if(it.rock){s.lives--;}else{s.score++;}
+        s.items.splice(i,1);hud();
+        if(s.lives<=0){end();return;}
+      }else if(it.y>H+20){s.items.splice(i,1);}
+    }
+  }
+  function render(){
+    ctx.clearRect(0,0,W,H);
+    ctx.font='30px serif';ctx.textAlign='center';ctx.textBaseline='middle';
+    s.items.forEach(function(it){ctx.fillText(it.rock?'🪨':'🍊',it.x,it.y);});
+    var bx=s.x-s.w/2,by=H-46;
+    ctx.fillStyle=css('--basket');
+    ctx.beginPath();ctx.moveTo(bx,by);ctx.lineTo(bx+s.w,by);ctx.lineTo(bx+s.w-10,by+28);ctx.lineTo(bx+10,by+28);ctx.closePath();ctx.fill();
+    ctx.strokeStyle=css('--ink');ctx.globalAlpha=0.25;ctx.lineWidth=2;
+    for(var k=1;k<4;k++){ctx.beginPath();ctx.moveTo(bx+k*s.w/4,by+2);ctx.lineTo(bx+k*s.w/4,by+26);ctx.stroke();}
+    ctx.globalAlpha=1;
+  }
+  function pointer(e){
+    var r=cv.getBoundingClientRect();
+    if(s)s.x=(e.clientX-r.left)/r.width*W;
+  }
+  cv.addEventListener('pointermove',pointer);
+  cv.addEventListener('pointerdown',pointer);
+  window.addEventListener('keydown',function(e){keys[e.key]=true;if(e.key.indexOf('Arrow')===0)e.preventDefault();});
+  window.addEventListener('keyup',function(e){keys[e.key]=false;});
+  document.getElementById('start').addEventListener('click',start);
+  reset();
+})();
+</script>
+</body>
+</html>
